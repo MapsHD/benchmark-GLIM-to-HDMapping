@@ -57,6 +57,10 @@ BAG_OUTPUT_HOST=$(realpath "$BAG_OUTPUT_HOST")
 echo "Input bag dir : $DATASET_HOST_PATH"
 echo "Output dir    : $BAG_OUTPUT_HOST"
 
+# ros2 bag record refuses to write into an existing folder, so a rerun would record
+# nothing and convert the previous run's recording instead. Start from a clean one.
+rm -rf "$BAG_OUTPUT_HOST/$RECORDED_BAG_NAME" "$BAG_OUTPUT_HOST/glim_rosbag.log"
+
 xhost +local:docker >/dev/null
 
 docker run -it --rm \
@@ -85,13 +89,16 @@ echo "[record] exit"
 '\'' C-m
 
     # ---------- PANEL 2: ros2 run ----------
+    # auto_quit: glim_rosbag exits when the bag is done; without it, it keeps spinning
+    # until the 30 min timeout. Its output is kept in glim_rosbag.log next to the
+    # recording (this pane is not logged otherwise).
     tmux split-window -h -t '"$TMUX_SESSION"'
     tmux send-keys -t '"$TMUX_SESSION"' '\''sleep 5
 source /opt/ros/humble/setup.bash
 source /ros2_ws/install/setup.bash
 
 echo "[play] start"
-timeout 30m ros2 run glim_ros glim_rosbag '"$DATASET_CONTAINER_PATH"' --clock; tmux wait-for -S BAG_DONE;
+timeout 30m ros2 run glim_ros glim_rosbag '"$DATASET_CONTAINER_PATH"' --clock --ros-args -p auto_quit:=true 2>&1 | tee '"$BAG_OUTPUT_CONTAINER"'/glim_rosbag.log; tmux wait-for -S BAG_DONE;
 echo "[play] done"
 '\'' C-m
 
